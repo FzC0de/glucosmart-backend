@@ -10,7 +10,7 @@ import os
 from google import genai
 
 API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-MODEL_NAME = "gemini-2.0-flash"
+MODEL_NAME = "gemini-1.5-flash"
 
 _client: "genai.Client | None" = None
 if API_KEY:
