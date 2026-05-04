@@ -1,26 +1,57 @@
 """
-Esquemas Pydantic.
+Esquemas Pydantic v0.5.
 
-Definen el contrato de entrada/salida de la API:
-- *Create:   datos que el cliente ENVÍA al servidor.
-- *Response: datos que el servidor RESPONDE al cliente.
+Adiciones respecto a v0.4:
+- Schemas de auth: registro, login, Google sign-in, reset password.
+- UserResponse incluye email_verificado.
 """
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+
+# ---------------------- AUTH ----------------------
+
+class RegisterRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=72)
+    nombre: str | None = None
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class GoogleLoginRequest(BaseModel):
+    id_token: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str = Field(min_length=8, max_length=72)
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: "UserResponse"
 
 
 # ---------------------- USERS ----------------------
 
-class UserCreate(BaseModel):
-    email: EmailStr
+class UserUpdate(BaseModel):
     nombre: str | None = None
     fecha_nacimiento: datetime | None = None
     peso: float | None = None
     altura: float | None = None
-    telefono: str = ""
-    condiciones_medicas: list[str] = []
+    telefono: str | None = None
+    condiciones_medicas: list[str] | None = None
 
 
 class UserResponse(BaseModel):
@@ -34,12 +65,12 @@ class UserResponse(BaseModel):
     altura: float | None
     telefono: str
     condiciones_medicas: list[str]
+    email_verificado: bool
 
 
 # ---------------------- READINGS ----------------------
 
 class ReadingCreate(BaseModel):
-    user_id: int
     glucosa: float | None = None
     presion_sis: int | None = None
     presion_dia: int | None = None
@@ -62,9 +93,19 @@ class ReadingResponse(BaseModel):
 # ---------------------- NOTIFICATIONS ----------------------
 
 class NotificationResponse(BaseModel):
-    risk_class: int  # 0, 1, 2
-    risk_label: str  # "Bajo", "Moderado", "Alto"
-    risk_probability: float  # 0.0 - 1.0
+    risk_class: int
+    risk_label: str
+    risk_probability: float
     alertas: list[str]
     recomendaciones: list[str]
     features_usadas: dict[str, Any]
+
+
+# ---------------------- GENERIC ----------------------
+
+class MessageResponse(BaseModel):
+    message: str
+
+
+# Resolver forward references
+TokenResponse.model_rebuild()

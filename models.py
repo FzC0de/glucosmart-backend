@@ -1,16 +1,15 @@
 """
-Modelos ORM (tablas) de GlucoSmart.
+Modelos ORM (tablas) de GlucoSmart v0.5.
 
-Tablas:
-- users:        perfil del usuario
-- readings:     mediciones de glucosa y presión
-- predictions:  predicciones del modelo Random Forest
-- suggestions:  recomendaciones generadas por Gemini
+Cambios respecto a v0.4:
+- User: agregamos password_hash, google_sub, email_verificado,
+  verificacion_token, reset_token, reset_token_expira.
 """
 from datetime import date, datetime
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     Column,
     DateTime,
     Float,
@@ -31,12 +30,21 @@ class User(Base):
     email = Column(String(255), unique=True, nullable=False, index=True)
     nombre = Column(String(255))
     fecha_nacimiento = Column(DateTime)
-    peso = Column(Float)  # kg
-    altura = Column(Float)  # m
+    peso = Column(Float)
+    altura = Column(Float)
     telefono = Column(String(50), default="")
     condiciones_medicas = Column(JSON, default=list)
     foto_path = Column(String(500), nullable=True)
     notificaciones_activas = Column(Integer, default=1)
+
+    # ----- Auth (v0.5) -----
+    password_hash = Column(String(255), nullable=True)
+    google_sub = Column(String(255), unique=True, nullable=True, index=True)
+    email_verificado = Column(Boolean, default=False, nullable=False)
+    verificacion_token = Column(String(255), nullable=True, index=True)
+    reset_token = Column(String(255), nullable=True, index=True)
+    reset_token_expira = Column(DateTime, nullable=True)
+
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -61,8 +69,7 @@ class User(Base):
             if isinstance(self.fecha_nacimiento, datetime)
             else self.fecha_nacimiento
         )
-        edad = hoy.year - nac.year - ((hoy.month, hoy.day) < (nac.month, nac.day))
-        return edad
+        return hoy.year - nac.year - ((hoy.month, hoy.day) < (nac.month, nac.day))
 
 
 class Reading(Base):
@@ -89,7 +96,7 @@ class Prediction(Base):
     user_id = Column(
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    risk_class = Column(Integer, nullable=False)  # 0=Bajo, 1=Moderado, 2=Alto
+    risk_class = Column(Integer, nullable=False)
     risk_probability = Column(Float, nullable=False)
     features_used = Column(JSON)
     created_at = Column(DateTime, server_default=func.now())
@@ -111,7 +118,7 @@ class Suggestion(Base):
         Integer, ForeignKey("predictions.id", ondelete="CASCADE"), nullable=True
     )
     suggestion_text = Column(String(2000), nullable=False)
-    source = Column(String(20), default="gemini")  # 'gemini' o 'fallback'
+    source = Column(String(20), default="gemini")
     created_at = Column(DateTime, server_default=func.now())
 
     prediction = relationship("Prediction", back_populates="suggestions")
