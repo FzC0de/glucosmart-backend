@@ -166,7 +166,7 @@ def obtener_notificaciones(
     risk_class, risk_prob = predict_risk(features)
     risk_labels = {0: "Bajo", 1: "Moderado", 2: "Alto"}
 
-    alertas = _construir_alertas(features, risk_class)
+    alertas = _construir_alertas(features, risk_class, readings)
 
     sugerencia, fuente = generate_suggestion(features, risk_class, alertas)
     recomendaciones = [sugerencia]
@@ -200,31 +200,130 @@ def obtener_notificaciones(
     )
 
 
-def _construir_alertas(features: dict, risk_class: int) -> list[str]:
+def _construir_alertas(features: dict, risk_class: int, readings: list | None = None) -> list[str]:
+    """
+    Genera alertas clínicas relevantes para el usuario.
+
+    Evalúa TANTO valores bajos (hipoglucemia, hipotensión) como altos,
+    ya que ambos extremos representan riesgo real de desmayo o emergencia.
+    No asume que el usuario es sano — trata cada lectura como potencialmente
+    significativa para una persona que ya monitorea su salud activamente.
+    """
     alertas: list[str] = []
 
-    if features["glucosa"] >= 126:
-        alertas.append(f"Glucosa promedio elevada ({features['glucosa']:.0f} mg/dL).")
-    elif features["glucosa"] >= 100:
+    glucosa_prom = features["glucosa"]
+    sis_prom = features["sistolica"]
+    dia_prom = features["diastolica"]
+
+    # ── LECTURAS INDIVIDUALES RECIENTES ─────────────────────────────────
+    # Las alertas más urgentes se basan en la lectura MÁS RECIENTE,
+    # no en el promedio (un promedio puede ocultar un valor peligroso).
+    if readings:
+        ultima_glucosa = next((r.glucosa for r in readings if r.glucosa is not None), None)
+        ultima_sis = next((r.presion_sis for r in readings if r.presion_sis is not None), None)
+        ultima_dia = next((r.presion_dia for r in readings if r.presion_dia is not None), None)
+
+        # — Hipoglucemia (VALORES BAJOS) —
+        if ultima_glucosa is not None:
+            if ultima_glucosa < 54:
+                alertas.append(
+                    f"⚠ CRÍTICO: Glucosa muy baja en última lectura ({ultima_glucosa:.0f} mg/dL). "
+                    f"Riesgo inmediato de desmayo. Consume azúcar de acción rápida."
+                )
+            elif ultima_glucosa < 70:
+                alertas.append(
+                    f"Glucosa baja en última lectura ({ultima_glucosa:.0f} mg/dL). "
+                    f"Puede causar mareos y debilidad. Considera ingerir algo."
+                )
+            elif ultima_glucosa < 80:
+                alertas.append(
+                    f"Glucosa en límite bajo ({ultima_glucosa:.0f} mg/dL). Mantente atento."
+                )
+
+        # — Hipotensión (PRESIÓN BAJA) —
+        if ultima_sis is not None:
+            if ultima_sis < 90:
+                alertas.append(
+                    f"⚠ CRÍTICO: Presión muy baja en última lectura ({ultima_sis}/{ultima_dia} mmHg). "
+                    f"Riesgo de desmayo. Siéntate, hidrátate y evita movimientos bruscos."
+                )
+            elif ultima_sis < 100:
+                alertas.append(
+                    f"Presión baja en última lectura ({ultima_sis}/{ultima_dia} mmHg). "
+                    f"Puede causar mareos al levantarte."
+                )
+
+    # ── TENDENCIAS (PROMEDIOS) ───────────────────────────────────────────
+    # Alertas basadas en el comportamiento sostenido de las últimas lecturas.
+
+    # Glucosa promedio — bajo
+    if glucosa_prom < 70:
         alertas.append(
-            f"Glucosa promedio en rango prediabético ({features['glucosa']:.0f} mg/dL)."
+            f"Glucosa promedio baja ({glucosa_prom:.0f} mg/dL). "
+            f"Revisa tu pauta alimentaria y de medicación con tu médico."
+        )
+    elif glucosa_prom < 80:
+        alertas.append(
+            f"Glucosa promedio en límite bajo ({glucosa_prom:.0f} mg/dL). "
+            f"Observa si hay síntomas de hipoglucemia."
+        )
+    # Glucosa promedio — alto
+    elif glucosa_prom >= 250:
+        alertas.append(
+            f"Glucosa promedio muy elevada ({glucosa_prom:.0f} mg/dL). "
+            f"Hiperglucemia severa. Consulta a tu médico."
+        )
+    elif glucosa_prom >= 180:
+        alertas.append(
+            f"Glucosa promedio elevada ({glucosa_prom:.0f} mg/dL). "
+            f"Considera revisar tu medicación o alimentación post-comida."
+        )
+    elif glucosa_prom >= 126:
+        alertas.append(
+            f"Glucosa promedio en rango alto ({glucosa_prom:.0f} mg/dL). "
+            f"Monitorea con más frecuencia y consulta a tu médico."
+        )
+    elif glucosa_prom >= 100:
+        alertas.append(
+            f"Glucosa promedio ligeramente elevada ({glucosa_prom:.0f} mg/dL). "
+            f"Registra también lecturas en ayunas y post-comida para mejor contexto."
         )
 
+    # Presión promedio — alta
+    if sis_prom >= 160:
+        alertas.append(
+            f"Presión sistólica muy elevada en promedio ({sis_prom:.0f} mmHg). "
+            f"Consulta a tu médico pronto."
+        )
+    elif sis_prom >= 140:
+        alertas.append(
+            f"Presión sistólica elevada en promedio ({sis_prom:.0f} mmHg). "
+            f"Monitorea con regularidad."
+        )
+    elif sis_prom >= 130:
+        alertas.append(
+            f"Presión sistólica ligeramente alta ({sis_prom:.0f} mmHg). "
+            f"Considera reducir la ingesta de sal."
+        )
+
+    # IMC
     if features["imc"] >= 30:
         alertas.append(f"IMC en rango de obesidad ({features['imc']:.1f}).")
     elif features["imc"] >= 25:
-        alertas.append(f"IMC en rango de sobrepeso ({features['imc']:.1f}).")
-
-    if features["sistolica"] >= 140:
-        alertas.append(f"Presión sistólica elevada ({features['sistolica']:.0f} mmHg).")
+        alertas.append(f"IMC con sobrepeso ({features['imc']:.1f}).")
 
     if features["antecedentes_familiares"]:
-        alertas.append("Tienes antecedentes familiares de diabetes.")
+        alertas.append("Tienes antecedentes familiares de diabetes registrados.")
 
     if features["sedentarismo"]:
-        alertas.append("Has indicado sedentarismo en tu perfil.")
+        alertas.append(
+            "La actividad física regular ayuda a estabilizar la glucosa y la presión."
+        )
 
-    if not alertas and risk_class == 0:
-        alertas.append("No se detectan factores de riesgo significativos.")
+    if not alertas:
+        alertas.append(
+            "Tus registros recientes están dentro de rangos normales. "
+            "Sigue monitoreando con regularidad para detectar variaciones a tiempo."
+        )
 
     return alertas
