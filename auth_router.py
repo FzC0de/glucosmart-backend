@@ -105,6 +105,8 @@ def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
     email = info["email"].lower().strip()
     nombre = info.get("name") or email.split("@")[0]
 
+    picture = info.get("picture")
+
     # Buscar primero por google_sub, luego por email
     user = db.query(User).filter(User.google_sub == google_sub).first()
     if not user:
@@ -114,17 +116,27 @@ def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
             user.google_sub = google_sub
             if info.get("email_verified"):
                 user.email_verificado = True
+            if picture and not user.foto_path:
+                user.foto_path = picture
         else:
-            # Crear cuenta nueva (sin password)
+            # Crear cuenta nueva con foto de Google
             user = User(
                 email=email,
                 nombre=nombre,
                 google_sub=google_sub,
                 email_verificado=bool(info.get("email_verified")),
+                foto_path=picture,
             )
             db.add(user)
         db.commit()
         db.refresh(user)
+    else:
+        # ── CORRECCIÓN: usuario ya conocido por google_sub ──
+        # En cada login actualizamos la foto (las URLs de Google expiran).
+        if picture and picture != user.foto_path:
+            user.foto_path = picture
+            db.commit()
+            db.refresh(user)
 
     access_token = auth_service.create_access_token(user.id, user.email)
     return TokenResponse(access_token=access_token, user=UserResponse.model_validate(user))

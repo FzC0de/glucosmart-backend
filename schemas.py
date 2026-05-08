@@ -66,6 +66,7 @@ class UserResponse(BaseModel):
     telefono: str
     condiciones_medicas: list[str]
     email_verificado: bool
+    foto_path: str | None = None   # URL (Google) o ruta local
 
 
 # ---------------------- READINGS ----------------------
