@@ -9,7 +9,14 @@ Cambios respecto a v0.4:
 - Se monta el `auth_router` con todos los endpoints de autenticación.
 - Se montan las páginas HTML de verificación y reset.
 """
-from fastapi import Depends, FastAPI, HTTPException
+#modificado 1 Inicio
+import os
+import shutil
+import uuid
+
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi.staticfiles import StaticFiles
+#modificado 1 Fin
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
@@ -41,11 +48,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+#modificado 2 Inicio
+UPLOAD_DIR = "uploads/fotos"
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
 
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+#modificado 2 fin
 
 # ----- Routers -----
 app.include_router(auth_router)
@@ -85,6 +97,35 @@ def update_me(
     db.commit()
     db.refresh(current_user)
     return current_user
+    
+# ---------------------- FOTO (protected) ----------------------MODIFICADO 3 INICIO
+@app.post("/api/users/me/foto", response_model=UserResponse)
+async def subir_foto_perfil(
+    foto: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if foto.content_type not in ("image/jpeg", "image/png", "image/webp"):
+        raise HTTPException(status_code=400, detail="Solo se permiten imágenes JPG, PNG o WEBP.")
+
+    if current_user.foto_path and not current_user.foto_path.startswith("http"):
+        ruta_anterior = current_user.foto_path.lstrip("/")
+        if os.path.exists(ruta_anterior):
+            os.remove(ruta_anterior)
+
+    extension = foto.filename.rsplit(".", 1)[-1] if foto.filename and "." in foto.filename else "jpg"
+    nombre_archivo = f"{uuid.uuid4().hex}.{extension}"
+    ruta_archivo = os.path.join(UPLOAD_DIR, nombre_archivo)
+
+    with open(ruta_archivo, "wb") as f:
+        shutil.copyfileobj(foto.file, f)
+
+    base_url = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
+    current_user.foto_path = f"{base_url}/uploads/fotos/{nombre_archivo}"
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+#MODIFICADO 3 FIN
 
 
 # ---------------------- READINGS (protected) ----------------------
