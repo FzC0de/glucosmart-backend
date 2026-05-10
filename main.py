@@ -105,7 +105,9 @@ async def subir_foto_perfil(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if foto.content_type not in ("image/jpeg", "image/png", "image/webp"):
+    # Validar por extensión (content_type puede ser None o inconsistente en móviles)
+    extension = (foto.filename or "").rsplit(".", 1)[-1].lower() if foto.filename and "." in foto.filename else ""
+    if extension not in ("jpg", "jpeg", "png", "webp"):
         raise HTTPException(status_code=400, detail="Solo se permiten imágenes JPG, PNG o WEBP.")
 
     if current_user.foto_path and not current_user.foto_path.startswith("http"):
@@ -113,7 +115,8 @@ async def subir_foto_perfil(
         if os.path.exists(ruta_anterior):
             os.remove(ruta_anterior)
 
-    extension = foto.filename.rsplit(".", 1)[-1] if foto.filename and "." in foto.filename else "jpg"
+    if not extension:
+        extension = "jpg"
     nombre_archivo = f"{uuid.uuid4().hex}.{extension}"
     ruta_archivo = os.path.join(UPLOAD_DIR, nombre_archivo)
 
