@@ -131,9 +131,12 @@ def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(user)
     else:
-        # ── CORRECCIÓN: usuario ya conocido por google_sub ──
-        # En cada login actualizamos la foto (las URLs de Google expiran).
-        if picture and picture != user.foto_path:
+        # Usuario ya conocido por google_sub.
+        # Solo actualizamos la foto de Google si el usuario NO tiene
+        # una foto propia subida (las fotos propias no son URLs de Google).
+        foto_actual = user.foto_path or ""
+        es_foto_google = "googleusercontent.com" in foto_actual or foto_actual == ""
+        if picture and es_foto_google:
             user.foto_path = picture
             db.commit()
             db.refresh(user)
