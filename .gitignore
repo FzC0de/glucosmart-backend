@@ -11,3 +11,10 @@ env/
 .idea/
 .vscode/
 dataset_sintetico.csv
+# Variables de entorno
+.env.*
+!.env.example
+
+# Claves privadas
+*.pem
+*.key
