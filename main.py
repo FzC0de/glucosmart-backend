@@ -29,7 +29,9 @@ from models import Prediction, Reading, Suggestion, User
 from schemas import (
     NotificationResponse,
     ReadingCreate,
+    ReadingUpdate,
     ReadingResponse,
+    MessageResponse,
     UserResponse,
     UserUpdate,
 )
@@ -160,6 +162,76 @@ def historial_mediciones(
         .order_by(Reading.fecha.desc())
         .all()
     )
+
+
+@app.patch("/api/readings/{reading_id}", response_model=ReadingResponse)
+def actualizar_medicion(
+    reading_id: int,
+    payload: ReadingUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    reading = (
+        db.query(Reading)
+        .filter(
+            Reading.id == reading_id,
+            Reading.user_id == current_user.id,
+        )
+        .first()
+    )
+
+    if reading is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Medición no encontrada.",
+        )
+
+    cambios = payload.model_dump(exclude_unset=True)
+
+    # La fecha es obligatoria en el modelo de respuesta/base de datos.
+    if "fecha" in cambios and cambios["fecha"] is None:
+        raise HTTPException(
+            status_code=422,
+            detail="La fecha de la medición no puede ser nula.",
+        )
+
+    # Las notas se almacenan como texto; null equivale a una nota vacía.
+    if cambios.get("notas") is None and "notas" in cambios:
+        cambios["notas"] = ""
+
+    for campo, valor in cambios.items():
+        setattr(reading, campo, valor)
+
+    db.commit()
+    db.refresh(reading)
+    return reading
+
+
+@app.delete("/api/readings/{reading_id}", response_model=MessageResponse)
+def eliminar_medicion(
+    reading_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    reading = (
+        db.query(Reading)
+        .filter(
+            Reading.id == reading_id,
+            Reading.user_id == current_user.id,
+        )
+        .first()
+    )
+
+    if reading is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Medición no encontrada.",
+        )
+
+    db.delete(reading)
+    db.commit()
+
+    return MessageResponse(message="Medición eliminada correctamente.")
 
 
 # ---------------------- NOTIFICATIONS (protected) ----------------------

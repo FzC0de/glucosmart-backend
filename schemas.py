@@ -4,6 +4,7 @@ Esquemas Pydantic v0.5.
 Adiciones respecto a v0.4:
 - Schemas de auth: registro, login, Google sign-in, reset password.
 - UserResponse incluye email_verificado.
+- ReadingUpdate permite actualizar parcialmente una medición.
 """
 from datetime import datetime
 from typing import Any
@@ -66,7 +67,7 @@ class UserResponse(BaseModel):
     telefono: str
     condiciones_medicas: list[str]
     email_verificado: bool
-    foto_path: str | None = None   # URL (Google) o ruta local
+    foto_path: str | None = None
 
 
 # ---------------------- READINGS ----------------------
@@ -76,6 +77,16 @@ class ReadingCreate(BaseModel):
     presion_sis: int | None = None
     presion_dia: int | None = None
     notas: str = ""
+    fecha: datetime | None = None
+
+
+class ReadingUpdate(BaseModel):
+    """Todos los campos son opcionales para permitir PATCH parcial."""
+
+    glucosa: float | None = None
+    presion_sis: int | None = None
+    presion_dia: int | None = None
+    notas: str | None = None
     fecha: datetime | None = None
 
 
